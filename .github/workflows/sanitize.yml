@@ -1,0 +1,35 @@
+name: sanitize
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sanitize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for client identifiers and secrets
+        run: python3 scripts/sanitize_check.py --root .
+
+      - name: Check the skill frontmatter is valid
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          txt = pathlib.Path("SKILL.md").read_text()
+          assert txt.startswith("---"), "SKILL.md must start with YAML frontmatter"
+          fm = txt.split("---")[1]
+          for key in ("name:", "description:"):
+              assert key in fm, f"frontmatter missing {key}"
+          print("frontmatter OK")
+          PY
+
+      - name: Verify no credential-bearing files
+        run: |
+          set -e
+          if find . -name '.env' -o -name '*.key' -o -name '*.pem' -o -name '*.dump' | grep -q .; then
+            echo "credential-bearing file present"; exit 1
+          fi
+          echo "no credential files"
